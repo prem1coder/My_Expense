@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern Expense Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/idb@7/build/umd.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1d4ed8"/>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .nav-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .nav-btn.active {
+            background-color: #1d4ed8;
+            color: #ffffff;
+        }
+        .modal-backdrop {
+            background-color: rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body class="antialiased text-slate-800">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <!-- Main Navigation -->
+        <nav class="mb-8 flex flex-wrap justify-center bg-slate-200 p-2 rounded-lg shadow-inner">
+            <button data-page="dashboardPage" class="nav-btn font-semibold py-2 px-6 rounded-lg">Dashboard</button>
+            <button data-page="duesPage" class="nav-btn font-semibold py-2 px-6 rounded-lg">Dues & Receivables</button>
+            <button data-page="expensesPage" class="nav-btn font-semibold py-2 px-6 rounded-lg">All Expenses</button>
+            <button data-page="summaryPage" class="nav-btn font-semibold py-2 px-6 rounded-lg">Monthly Summary</button>
+        </nav>
+
+        <!-- Page: Dashboard -->
+        <div id="dashboardPage" class="page">
+            <header class="mb-8">
+                <h1 class="text-3xl font-bold text-slate-900">Dashboard</h1>
+                <p class="text-slate-500">Your primary financial overview.</p>
+            </header>
+            <div class="flex flex-wrap gap-4 items-center justify-between mb-8">
+                <div class="flex gap-4">
+                    <button id="addSpendBtn" class="bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 hover:bg-blue-700"><i data-lucide="plus-circle" class="w-5 h-5"></i> Add Spend</button>
+                    <button id="setBudgetBtn" class="bg-amber-500 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 hover:bg-amber-600"><i data-lucide="settings-2" class="w-5 h-5"></i> Set Budget</button>
+                </div>
+                <div id="budgetAlert" class="hidden items-center gap-2 bg-yellow-100 text-yellow-800 text-sm font-medium px-4 py-2 rounded-lg">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                    <span>Warning: You've used over 80% of your budget.</span>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div class="card p-6 lg:col-span-2"><h3 class="text-slate-500 text-sm font-medium">Total Budget</h3><p id="totalBudget" class="text-3xl font-bold text-slate-900">₹0</p></div>
+                <div class="card p-6 lg:col-span-2"><h3 class="text-slate-500 text-sm font-medium">Amount Left</h3><p id="amountLeft" class="text-3xl font-bold text-green-600">₹0</p></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-5 gap-8 mb-8">
+                <div class="lg:col-span-3 card p-6"><h3 class="text-lg font-semibold mb-4">Monthly Spending (per week)</h3><canvas id="monthlyBarChart"></canvas></div>
+                <div class="lg:col-span-2 card p-6"><h3 class="text-lg font-semibold mb-4">This Week's Categories</h3><canvas id="weeklyPieChart"></canvas></div>
+            </div>
+            <div class="card p-6">
+                <h3 class="text-lg font-semibold mb-4">Recent Expenses</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead><tr class="border-b bg-slate-50"><th class="p-3">Date</th><th class="p-3">Category</th><th class="p-3">Amount</th><th class="p-3">Mode</th><th class="p-3">Notes</th><th class="p-3">Shared</th></tr></thead>
+                        <tbody id="recentExpensesTableBody"></tbody>
+                    </table>
+                    <p id="noRecentExpensesMessage" class="text-center text-slate-500 py-8">No recent expenses.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Page: Dues & Receivables -->
+        <div id="duesPage" class="page hidden">
+            <header class="mb-8"><h1 class="text-3xl font-bold text-slate-900">Dues & Receivables</h1></header>
+            <div class="card p-6 mb-8 text-center"><h3 class="text-slate-500 text-sm font-medium">Net Balance</h3><p id="netBalance" class="text-4xl font-bold text-slate-900">₹0</p></div>
+            <div class="card p-6 mb-8"><h3 class="text-lg font-semibold mb-4">Receivables vs Dues</h3><canvas id="duesComparisonChart"></canvas></div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="card p-6">
+                    <div class="flex justify-between items-start mb-4">
+                        <div><h2 class="text-xl font-bold">Credit Due</h2><p id="totalCreditDue" class="text-2xl font-bold text-red-600">₹0</p></div>
+                        <button id="addCreditDueBtn" class="bg-red-500 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 hover:bg-red-600"><i data-lucide="plus" class="w-5 h-5"></i> Add Due</button>
+                    </div>
+                    <h3 class="font-semibold mb-2">Outstanding Due Items</h3>
+                    <div class="overflow-y-auto max-h-96"><table class="w-full text-left"><tbody id="creditDueTableBody"></tbody></table></div>
+                </div>
+                <div class="card p-6">
+                    <div class="flex justify-between items-start mb-4">
+                        <div><h2 class="text-xl font-bold">To Receive</h2><p id="totalToReceive" class="text-2xl font-bold text-green-600">₹0</p></div>
+                        <button id="addReceivableBtn" class="bg-green-500 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 hover:bg-green-600"><i data-lucide="plus" class="w-5 h-5"></i> Add</button>
+                    </div>
+                    <h3 class="font-semibold mb-2">Outstanding Receivable Items</h3>
+                    <div class="overflow-y-auto max-h-96"><table class="w-full text-left"><tbody id="receivableTableBody"></tbody></table></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Page: All Expenses -->
+        <div id="expensesPage" class="page hidden">
+             <header class="mb-8"><h1 class="text-3xl font-bold text-slate-900">All Expenses</h1></header>
+            <div class="card p-6">
+                <input type="text" id="filterInput" placeholder="Filter by category/mode..." class="border rounded-lg px-3 py-1.5 text-sm w-full mb-4">
+                <div class="overflow-x-auto"><table class="w-full text-left">
+                    <thead><tr class="border-b bg-slate-50"><th class="p-3">Date</th><th class="p-3">Category</th><th class="p-3">Amount</th><th class="p-3">Mode</th><th class="p-3">Notes</th><th class="p-3">Shared</th><th class="p-3">Actions</th></tr></thead>
+                    <tbody id="allExpensesTableBody"></tbody>
+                </table></div>
+            </div>
+        </div>
+
+        <!-- Page: Monthly Summary -->
+        <div id="summaryPage" class="page hidden">
+            <header class="mb-8"><h1 class="text-3xl font-bold text-slate-900">Monthly Summary</h1></header>
+            <div class="card p-6 mb-8">
+                <label for="monthSelector" class="block text-sm font-medium text-slate-700 mb-1">Select Month to View</label>
+                <select id="monthSelector" class="w-full md:w-1/3 border-slate-300 rounded-lg shadow-sm"></select>
+            </div>
+             <div id="summaryContent" class="hidden">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="card p-6"><h3 class="text-slate-500 text-sm font-medium">Total Expense</h3><p id="summaryTotalExpense" class="text-3xl font-bold text-slate-900">₹0</p></div>
+                    <div class="card p-6"><h3 class="text-slate-500 text-sm font-medium">Total Savings</h3><p id="summaryTotalSavings" class="text-3xl font-bold text-green-600">₹0</p></div>
+                    <div class="card p-6"><h3 class="text-slate-500 text-sm font-medium">Net Balance at Month-End</h3><p id="summaryNetBalance" class="text-3xl font-bold text-blue-600">₹0</p></div>
+                </div>
+                <div class="card p-6 mb-8"><h3 class="text-lg font-semibold mb-4">Expense vs Savings</h3><canvas id="savingsComparisonChart"></canvas></div>
+                
+                <div class="mt-8">
+                     <h2 class="text-2xl font-bold text-slate-900 mb-4">Carried-Over Balances</h2>
+                     <div class="card p-6 mb-8"><h3 class="text-lg font-semibold mb-4">Carried-Over Receivables vs Dues</h3><canvas id="summaryDuesComparisonChart"></canvas></div>
+                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <div class="card p-6">
+                            <h3 class="font-semibold mb-2">Carried-Over Dues</h3>
+                            <div class="overflow-y-auto max-h-96"><table class="w-full text-left"><tbody id="summaryDuesTableBody"></tbody></table></div>
+                        </div>
+                        <div class="card p-6">
+                            <h3 class="font-semibold mb-2">Carried-Over Receivables</h3>
+                            <div class="overflow-y-auto max-h-96"><table class="w-full text-left"><tbody id="summaryReceivablesTableBody"></tbody></table></div>
+                        </div>
+                     </div>
+                </div>
+            </div>
+            <p id="noSummaryMessage" class="text-center text-slate-500 py-8">No monthly summaries available yet.</p>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="spendModal" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop"><div class="card w-full max-w-md p-8 m-4"><form id="spendForm"></form></div></div>
+    <div id="budgetModal" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop"><div class="card w-full max-w-sm p-8 m-4"><form id="budgetForm"></form></div></div>
+    <div id="creditDueModal" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop"><div class="card w-full max-w-md p-8 m-4"><form id="creditDueForm"></form></div></div>
+    <div id="receivableModal" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop"><div class="card w-full max-w-md p-8 m-4"><form id="receivableForm"></form></div></div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        let db;
+        let chartInstances = {};
+        let budget = { type: 'monthly', amount: 0 };
+        const DB_NAME = 'ExpenseTrackerDB_V5';
+        const DB_VERSION = 1;
+
+        const pages = document.querySelectorAll('.page');
+        const navButtons = document.querySelectorAll('.nav-btn');
+        const modals = { spend: document.getElementById('spendModal'), budget: document.getElementById('budgetModal'), creditDue: document.getElementById('creditDueModal'), receivable: document.getElementById('receivableModal') };
+        const forms = { spend: document.getElementById('spendForm'), budget: document.getElementById('budgetForm'), creditDue: document.getElementById('creditDueForm'), receivable: document.getElementById('receivableForm') };
+
+        const formatDate = (date) => new Date(date).toISOString().split('T')[0];
+        const getMonthYear = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+        const getWeekNumber = (d) => {
+            d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+            d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+            var yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+        }
+        const getModeBadge = (mode) => ({'UPI':'bg-blue-100 text-blue-800','Card':'bg-purple-100 text-purple-800','Cash':'bg-green-100 text-green-800'}[mode] || 'bg-slate-100 text-slate-800');
+        const getStatusBadge = (status) => ({'Due':'bg-red-100 text-red-800','Paid':'bg-green-100 text-green-800', 'Received': 'bg-green-100 text-green-800'}[status] || 'bg-slate-100 text-slate-800');
+
+        async function initDB() {
+            db = await idb.openDB(DB_NAME, DB_VERSION, {
+                upgrade(db) {
+                    if (!db.objectStoreNames.contains('expenses')) db.createObjectStore('expenses', { keyPath: 'id', autoIncrement: true });
+                    if (!db.objectStoreNames.contains('config')) db.createObjectStore('config', { keyPath: 'key' });
+                    if (!db.objectStoreNames.contains('creditDues')) db.createObjectStore('creditDues', { keyPath: 'id', autoIncrement: true });
+                    if (!db.objectStoreNames.contains('receivables')) db.createObjectStore('receivables', { keyPath: 'id', autoIncrement: true });
+                    if (!db.objectStoreNames.contains('monthlySummaries')) db.createObjectStore('monthlySummaries', { keyPath: 'monthYear' });
+                },
+            });
+            await checkAndResetForNewMonth();
+            loadInitialData();
+        }
+
+        async function checkAndResetForNewMonth() {
+            const currentMonthYear = getMonthYear(new Date());
+            let lastProcessed = await db.get('config', 'lastProcessedMonth');
+
+            if (!lastProcessed) {
+                await db.put('config', { key: 'lastProcessedMonth', value: currentMonthYear });
+                return;
+            }
+
+            if (lastProcessed.value < currentMonthYear) {
+                console.log(`New month detected. Processing summary for ${lastProcessed.value}`);
+                
+                const allExpenses = await db.getAll('expenses');
+                const prevMonthExpenses = allExpenses.filter(e => getMonthYear(new Date(e.date)) === lastProcessed.value);
+                const totalExpense = prevMonthExpenses.reduce((sum, e) => sum + e.amount, 0);
+
+                const savedBudget = await db.get('config', 'budget');
+                const monthBudget = savedBudget ? savedBudget.value.amount : 0;
+                const saving = monthBudget - totalExpense;
+
+                const allDues = await db.getAll('creditDues');
+                const allReceivables = await db.getAll('receivables');
+                const outstandingDues = allDues.filter(d => d.status === 'Due');
+                const outstandingReceivables = allReceivables.filter(r => r.status === 'Due');
+                const netBalance = outstandingReceivables.reduce((s, r) => s + r.amount, 0) - outstandingDues.reduce((s, d) => s + d.amount, 0);
+
+                const summary = { monthYear: lastProcessed.value, totalExpense, saving, netBalance, budget: monthBudget, outstandingDues, outstandingReceivables };
+                await db.put('monthlySummaries', summary);
+
+                // **AUTOMATIC DELETION REMOVED**
+                // const tx = db.transaction('expenses', 'readwrite');
+                // for (const expense of prevMonthExpenses) { tx.store.delete(expense.id); }
+                // await tx.done;
+
+                await db.put('config', { key: 'lastProcessedMonth', value: currentMonthYear });
+                console.log(`Summary for ${lastProcessed.value} saved. Expenses were NOT deleted.`);
+            }
+        }
+
+        function showPage(pageId) {
+            pages.forEach(p => p.classList.add('hidden'));
+            document.getElementById(pageId).classList.remove('hidden');
+            navButtons.forEach(b => b.classList.toggle('active', b.dataset.page === pageId));
+        }
+        
+        navButtons.forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
+
+        function createFormHTML(formId, fields, data) {
+            const title = {spendForm: 'Spend', budgetForm: 'Budget', creditDueForm: 'Credit Due', receivableForm: 'Receivable'}[formId];
+            let html = `<h2 class="text-2xl font-bold mb-6">${data.id ? 'Edit' : 'Add'} ${title}</h2><input type="hidden" id="${formId}_id"><input type="hidden" id="${formId}_summaryMonth">`;
+            fields.forEach(f => {
+                html += `<div class="mb-4"><label for="${formId}_${f.id}" class="block text-sm font-medium text-slate-700 mb-1">${f.label}</label>`;
+                if (f.type === 'select') {
+                    html += `<select id="${formId}_${f.id}" class="w-full border-slate-300 rounded-lg shadow-sm" required>${f.options.map(o => `<option>${o}</option>`).join('')}</select>`;
+                } else {
+                    html += `<input type="${f.type}" id="${formId}_${f.id}" class="w-full border-slate-300 rounded-lg shadow-sm" placeholder="${f.placeholder || ''}" ${f.props || ''} required>`;
+                }
+                html += `</div>`;
+            });
+            html += `<div class="flex justify-end gap-4"><button type="button" class="cancel-btn bg-slate-100 font-semibold py-2 px-4 rounded-lg">Cancel</button><button type="submit" class="bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg">Save</button></div>`;
+            return html;
+        }
+
+        function openModal(modalId, data = {}) {
+            const formId = `${modalId}Form`;
+            let fields;
+            switch(modalId) {
+                case 'spend': fields = [{id:'category', label:'Category', type:'text'}, {id:'amount', label:'Amount (₹)', type:'number'}, {id:'paymentMode', label:'Payment Mode', type:'select', options:['Cash','UPI','Card','Credit']}, {id:'notes', label:'Notes', type:'text', props:'maxlength="50"'}, {id:'share', label:'Share', type:'select', options:['No', 'Yes']}]; break;
+                case 'budget': fields = [{id:'budgetType', label:'Budget Type', type:'select', options:['weekly','monthly']}, {id:'amount', label:'Amount (₹)', type:'number'}]; break;
+                case 'creditDue': fields = [{id:'category', label:'Category', type:'text'}, {id:'amount', label:'Amount (₹)', type:'number'}, {id:'status', label:'Status', type:'select', options:['Due', 'Paid']}, {id:'notes', label:'Notes', type:'text', props:'maxlength="50"'}]; break;
+                case 'receivable': fields = [{id:'category', label:'From Whom', type:'text'}, {id:'amount', label:'Amount (₹)', type:'number'}, {id:'status', label:'Status', type:'select', options:['Due', 'Received']}, {id:'notes', label:'Notes', type:'text', props:'maxlength="50"'}]; break;
+            }
+            forms[modalId].innerHTML = createFormHTML(formId, fields, data);
+            if (data.id) {
+                document.getElementById(`${formId}_id`).value = data.id;
+                if (data.summaryMonth) document.getElementById(`${formId}_summaryMonth`).value = data.summaryMonth;
+                fields.forEach(f => {
+                    const el = document.getElementById(`${formId}_${f.id}`);
+                    if(el) el.value = data[f.id] || '';
+                });
+            }
+            modals[modalId].classList.remove('hidden'); modals[modalId].classList.add('flex');
+        }
+
+        function closeModal(modalId) { modals[modalId].classList.add('hidden'); modals[modalId].classList.remove('flex'); }
+
+        async function loadInitialData() {
+            const savedBudget = await db.get('config', 'budget');
+            if (savedBudget) budget = savedBudget.value;
+            
+            const allExpenses = await db.getAll('expenses');
+            const allDues = await db.getAll('creditDues');
+            const allReceivables = await db.getAll('receivables');
+            const allSummaries = await db.getAll('monthlySummaries');
+
+            updateDashboardUI(allExpenses);
+            updateDuesPageUI(allDues, allReceivables);
+            updateExpensesPageUI(allExpenses);
+            updateSummaryPageUI(allSummaries);
+            lucide.createIcons();
+        }
+
+        function updateDashboardUI(allExpenses) {
+            const now = new Date();
+            const weekly = allExpenses.filter(e => getWeekNumber(new Date(e.date)) === getWeekNumber(now));
+            const monthly = allExpenses.filter(e => getMonthYear(new Date(e.date)) === getMonthYear(now));
+            
+            document.getElementById('totalBudget').textContent = `₹${budget.amount.toLocaleString()}`;
+            const spent = (budget.type === 'weekly' ? weekly : monthly).reduce((s, e) => s + e.amount, 0);
+            const left = budget.amount - spent;
+            const amountLeftEl = document.getElementById('amountLeft');
+            amountLeftEl.textContent = `₹${left.toLocaleString()}`;
+            amountLeftEl.classList.toggle('text-red-600', left < 0);
+            amountLeftEl.classList.toggle('text-green-600', left >= 0);
+            document.getElementById('budgetAlert').classList.toggle('hidden', !(budget.amount > 0 && (spent / budget.amount) >= 0.8));
+
+            renderPieChart('weeklyPieChart', weekly, 'category');
+            renderBarChart('monthlyBarChart', monthly);
+
+            const recentBody = document.getElementById('recentExpensesTableBody');
+            recentBody.innerHTML = '';
+            const recent = [...allExpenses].sort((a,b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+            document.getElementById('noRecentExpensesMessage').classList.toggle('hidden', recent.length > 0);
+            recent.forEach(e => {
+                recentBody.innerHTML += `<tr class="border-b"><td class="p-3">${formatDate(e.date)}</td><td class="p-3">${e.category}</td><td class="p-3">₹${e.amount.toLocaleString()}</td><td class="p-3"><span class="px-2 py-1 text-xs rounded-full ${getModeBadge(e.paymentMode)}">${e.paymentMode}</span></td><td class="p-3">${e.notes || ''}</td><td class="p-3">${e.share || 'No'}</td></tr>`;
+            });
+        }
+
+        function updateDuesPageUI(allDues, allReceivables) {
+            const dueDues = allDues.filter(d => d.status === 'Due');
+            const dueReceivables = allReceivables.filter(r => r.status === 'Due');
+            const totalDue = dueDues.reduce((s, d) => s + d.amount, 0);
+            const totalReceive = dueReceivables.reduce((s, r) => s + r.amount, 0);
+            const netBalance = totalReceive - totalDue;
+
+            const netBalanceEl = document.getElementById('netBalance');
+            netBalanceEl.textContent = `₹${netBalance.toLocaleString()}`;
+            netBalanceEl.classList.toggle('text-green-600', netBalance >= 0);
+            netBalanceEl.classList.toggle('text-red-600', netBalance < 0);
+
+            document.getElementById('totalCreditDue').textContent = `₹${totalDue.toLocaleString()}`;
+            document.getElementById('totalToReceive').textContent = `₹${totalReceive.toLocaleString()}`;
+
+            renderDataTable('creditDueTableBody', allDues, ['category', 'amount', 'date', 'status', 'notes'], 'creditDues');
+            renderDataTable('receivableTableBody', allReceivables, ['category', 'amount', 'date', 'status', 'notes'], 'receivables');
+            renderDuesComparisonChart('duesComparisonChart', totalReceive, totalDue);
+        }
+
+        function updateExpensesPageUI(allExpenses, filter = '') {
+            const filterLower = filter.toLowerCase();
+            const filtered = allExpenses.filter(e => e.category.toLowerCase().includes(filterLower) || e.paymentMode.toLowerCase().includes(filterLower));
+            renderDataTable('allExpensesTableBody', filtered, ['date', 'category', 'amount', 'mode', 'notes', 'share'], 'expenses');
+        }
+
+        async function updateSummaryPageUI(allSummaries) {
+            const selector = document.getElementById('monthSelector');
+            selector.innerHTML = '';
+            document.getElementById('noSummaryMessage').classList.toggle('hidden', allSummaries.length > 0);
+            document.getElementById('summaryContent').classList.toggle('hidden', allSummaries.length === 0);
+
+            allSummaries.sort((a,b) => b.monthYear.localeCompare(a.monthYear)).forEach(s => {
+                selector.innerHTML += `<option value="${s.monthYear}">${s.monthYear}</option>`;
+            });
+            if (allSummaries.length > 0) displaySummaryForMonth(allSummaries[0].monthYear);
+        }
+
+        async function displaySummaryForMonth(monthYear) {
+            const summary = await db.get('monthlySummaries', monthYear);
+            if (!summary) return;
+            document.getElementById('summaryTotalExpense').textContent = `₹${summary.totalExpense.toLocaleString()}`;
+            document.getElementById('summaryTotalSavings').textContent = `₹${summary.saving.toLocaleString()}`;
+            document.getElementById('summaryNetBalance').textContent = `₹${summary.netBalance.toLocaleString()}`;
+            renderSavingsComparisonChart(summary.totalExpense, summary.saving);
+            
+            const outstandingDues = summary.outstandingDues.filter(d => d.status === 'Due');
+            const outstandingReceivables = summary.outstandingReceivables.filter(r => r.status === 'Due');
+
+            renderDataTable('summaryDuesTableBody', outstandingDues, ['category', 'amount', 'date', 'status', 'notes'], 'creditDues', monthYear);
+            renderDataTable('summaryReceivablesTableBody', outstandingReceivables, ['category', 'amount', 'date', 'status', 'notes'], 'receivables', monthYear);
+            renderDuesComparisonChart('summaryDuesComparisonChart', outstandingReceivables.reduce((s, r) => s + r.amount, 0), outstandingDues.reduce((s, d) => s + d.amount, 0));
+        }
+
+        function renderPieChart(id, data, groupBy) {
+            const grouped = data.reduce((acc, item) => { acc[item[groupBy]] = (acc[item[groupBy]] || 0) + item.amount; return acc; }, {});
+            renderChart(id, 'pie', Object.keys(grouped), [{ data: Object.values(grouped), backgroundColor: ['#22c55e', '#ef4444', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'] }]);
+        }
+
+        function renderBarChart(id, data) {
+            const weeks = data.reduce((acc, e) => { const week = `W${getWeekNumber(new Date(e.date))}`; acc[week] = (acc[week] || 0) + e.amount; return acc; }, {});
+            renderChart(id, 'bar', Object.keys(weeks).sort(), [{ label: 'Spend', data: Object.values(weeks), backgroundColor: '#1d4ed8' }]);
+        }
+        
+        function renderDuesComparisonChart(id, receivables, dues) {
+            renderChart(id, 'bar', ['Comparison'], [{ label: 'To Receive', data: [receivables], backgroundColor: '#22c55e' }, { label: 'Credit Due', data: [dues], backgroundColor: '#ef4444' }]);
+        }
+
+        function renderSavingsComparisonChart(expense, savings) {
+            renderChart('savingsComparisonChart', 'bar', ['Comparison'], [{ label: 'Expense', data: [expense], backgroundColor: '#ef4444' }, { label: 'Savings', data: [savings], backgroundColor: '#22c55e' }]);
+        }
+
+        function renderChart(canvasId, type, labels, datasets) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
+            chartInstances[canvasId] = new Chart(ctx, { type, data: { labels, datasets }, options: { responsive: true, plugins: { legend: { position: 'top' } } } });
+        }
+
+        function renderDataTable(tbodyId, data, columns, storeName, summaryMonth = null) {
+            const body = document.getElementById(tbodyId);
+            body.innerHTML = '';
+            data.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(item => {
+                let rowHtml = `<tr class="border-b">`;
+                columns.forEach(col => {
+                    let val = item[col] || '';
+                    if (col === 'date') val = formatDate(val);
+                    if (col === 'amount') val = `₹${val.toLocaleString()}`;
+                    if (col === 'status') val = `<span class="px-2 py-1 text-xs rounded-full ${getStatusBadge(val)}">${val}</span>`;
+                    if (col === 'mode') val = `<span class="px-2 py-1 text-xs rounded-full ${getModeBadge(item.paymentMode)}">${item.paymentMode}</span>`;
+                    if (col === 'share') val = item.share || 'No';
+                    rowHtml += `<td class="p-3 text-sm">${val}</td>`;
+                });
+                const summaryAttr = summaryMonth ? `data-summary-month="${summaryMonth}"` : '';
+                rowHtml += `<td class="p-3 text-sm"><button class="edit-btn p-1" data-id="${item.id}" data-store="${storeName}" ${summaryAttr}><i data-lucide="file-pen-line" class="w-4 h-4 text-blue-600"></i></button><button class="delete-btn p-1" data-id="${item.id}" data-store="${storeName}"><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i></button></td></tr>`;
+                body.innerHTML += rowHtml;
+            });
+            lucide.createIcons();
+        }
+
+        document.getElementById('addSpendBtn').addEventListener('click', () => openModal('spend'));
+        document.getElementById('setBudgetBtn').addEventListener('click', () => openModal('budget', budget));
+        document.getElementById('addCreditDueBtn').addEventListener('click', () => openModal('creditDue'));
+        document.getElementById('addReceivableBtn').addEventListener('click', () => openModal('receivable'));
+        document.getElementById('filterInput').addEventListener('input', async (e) => updateExpensesPageUI(await db.getAll('expenses'), e.target.value));
+        document.getElementById('monthSelector').addEventListener('change', (e) => displaySummaryForMonth(e.target.value));
+        
+        document.body.addEventListener('click', async (e) => {
+            const target = e.target.closest('button');
+            if (!target) return;
+            if (target.classList.contains('cancel-btn')) closeModal(target.closest('.fixed').id.replace('Modal', ''));
+            if (target.classList.contains('edit-btn')) {
+                const { id, store, summaryMonth } = target.dataset;
+                let item;
+                if (summaryMonth) {
+                    const summary = await db.get('monthlySummaries', summaryMonth);
+                    const arrayName = store === 'creditDues' ? 'outstandingDues' : 'outstandingReceivables';
+                    item = summary[arrayName].find(i => i.id === parseInt(id));
+                    item.summaryMonth = summaryMonth; // Pass summary month to modal
+                } else {
+                    item = await db.get(store, parseInt(id));
+                }
+                const modalType = {expenses: 'spend', creditDues: 'creditDue', receivables: 'receivable'}[store];
+                openModal(modalType, item);
+            }
+            if (target.classList.contains('delete-btn')) {
+                if (confirm('Are you sure? This action cannot be undone.')) {
+                    await db.delete(target.dataset.store, parseInt(target.dataset.id));
+                    loadInitialData();
+                }
+            }
+        });
+        
+        Object.keys(forms).forEach(key => {
+            forms[key].addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const formId = e.target.id;
+                const modalId = key;
+                const id = document.getElementById(`${formId}_id`).value;
+                const summaryMonth = document.getElementById(`${formId}_summaryMonth`).value;
+                
+                let data = {};
+                e.target.querySelectorAll('input, select').forEach(i => {
+                    if(i.id) {
+                        const fieldKey = i.id.replace(`${formId}_`, '');
+                        if(fieldKey !== 'id' && fieldKey !== 'summaryMonth') data[fieldKey] = i.type === 'number' ? parseFloat(i.value) || 0 : i.value;
+                    }
+                });
+
+                if (summaryMonth) { // Handle update within a summary object
+                    const summary = await db.get('monthlySummaries', summaryMonth);
+                    const storeName = modalId === 'creditDue' ? 'outstandingDues' : 'outstandingReceivables';
+                    const itemIndex = summary[storeName].findIndex(i => i.id === parseInt(id));
+                    if(itemIndex > -1) {
+                        summary[storeName][itemIndex] = { ...summary[storeName][itemIndex], ...data };
+                    }
+                    await db.put('monthlySummaries', summary);
+                } else { // Handle update in main stores
+                    const storeName = {spend:'expenses', budget:'config', creditDue:'creditDues', receivable:'receivables'}[modalId];
+                    if (modalId !== 'budget' && !id) data.date = new Date();
+
+                    if (id) {
+                        if(modalId === 'budget') await db.put(storeName, { key: 'budget', value: data });
+                        else await db.put(storeName, { ...await db.get(storeName, parseInt(id)), ...data, id: parseInt(id) });
+                    } else {
+                        if(modalId === 'budget') await db.put(storeName, { key: 'budget', value: data });
+                        else await db.add(storeName, data);
+                    }
+                }
+                
+                closeModal(modalId);
+                loadInitialData();
+            });
+        });
+
+        initDB();
+        showPage('dashboardPage');
+    });
+    </script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').then(registration => {
+            console.log('ServiceWorker registration successful');
+          }, err => {
+            console.log('ServiceWorker registration failed: ', err);
+          });
+        });
+      }
+    </script>
+</body>
+</html>
